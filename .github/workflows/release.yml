@@ -1,0 +1,92 @@
+name: release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - buhgalter/config.yaml
+      - buhgalter/CHANGELOG.md
+      - .github/workflows/release.yml
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Read app version
+        id: version
+        run: |
+          ver="$(python3 - <<'PY'
+          from pathlib import Path
+          text = Path("buhgalter/config.yaml").read_text(encoding="utf-8")
+          for line in text.splitlines():
+              if line.startswith("version:"):
+                  print(line.split(":", 1)[1].strip().strip('"').strip("'"))
+                  break
+          else:
+              raise SystemExit("version not found in buhgalter/config.yaml")
+          PY
+          )"
+          if ! [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "invalid version: $ver" >&2
+            exit 1
+          fi
+          echo "value=$ver" >> "$GITHUB_OUTPUT"
+          echo "tag=v$ver" >> "$GITHUB_OUTPUT"
+      - name: Skip if tag already exists
+        id: existing
+        run: |
+          tag="${{ steps.version.outputs.tag }}"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "tag $tag already exists"
+          elif git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "tag $tag already exists on origin"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Release notes from CHANGELOG
+        if: steps.existing.outputs.exists == 'false'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          ver = os.environ["VER"]
+          text = Path("buhgalter/CHANGELOG.md").read_text(encoding="utf-8")
+          lines = text.splitlines()
+          start = None
+          for i, line in enumerate(lines):
+              if line.startswith("## ") and ver in line:
+                  start = i + 1
+                  break
+          if start is None:
+              Path("release-notes.md").write_text(f"Бухгалтер {ver}\n", encoding="utf-8")
+              raise SystemExit(0)
+          body = []
+          for line in lines[start:]:
+              if line.startswith("## "):
+                  break
+              body.append(line)
+          notes = "\n".join(body).strip() or f"Бухгалтер {ver}"
+          Path("release-notes.md").write_text(notes + "\n", encoding="utf-8")
+          PY
+        env:
+          VER: ${{ steps.version.outputs.value }}
+      - name: Create tag and GitHub Release
+        if: steps.existing.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$TAG"
+          git push origin "$TAG"
+          gh release create "$TAG" --title "$TAG" --notes-file release-notes.md

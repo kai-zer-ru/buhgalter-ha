@@ -1,0 +1,27 @@
+name: Бухгалтер
+version: "2.0.0"
+slug: buhgalter
+description: Личный учёт финансов на вашем сервере
+url: https://github.com/kai-zer-ru/buhgalter
+arch:
+  - aarch64
+  - amd64
+homeassistant: "2026.12.0"
+image: ghcr.io/kai-zer-ru/buhgalter-ha
+ingress: true
+ingress_port: 8765
+ingress_stream: true
+panel_icon: mdi:calculator
+panel_title: Бухгалтер
+panel_admin: true
+ports:
+  8765/tcp: null
+ports_description:
+  8765/tcp: Прямой доступ по LAN (Android и браузер). Для боковой панели не нужен
+watchdog: http://[HOST]:[PORT:8765]/api/v2/health
+timeout: 30
+backup: cold
+options:
+  lan_port: false
+schema:
+  lan_port: bool

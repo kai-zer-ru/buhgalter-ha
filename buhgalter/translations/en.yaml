@@ -1,0 +1,9 @@
+configuration:
+  lan_port:
+    name: LAN port
+    description: >-
+      Allow the phone app and a browser to open this Home Assistant address.
+      The sidebar does not need this.
+      After changing this, restart the app.
+network:
+  8765/tcp: Phone and browser access (not needed for the sidebar)
